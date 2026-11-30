@@ -14,6 +14,9 @@ final class AudioPlayer {
     /// A preview is thirty seconds cut from the middle of a song: it fades out over its last
     /// few rather than stopping dead.
     private static let previewFade: TimeInterval = 3
+    /// How long before a blend's first bar the incoming song is armed: time to create and
+    /// buffer it, and still well before the fallback crossfade would begin.
+    private static let autoMixLead: TimeInterval = 2.5
 
     var currentSong: Song? {
         // The pitch is for the song it was set on: the next one starts back at 0.
@@ -164,6 +167,12 @@ final class AudioPlayer {
     private var crossfadeTask: Task<Void, Never>?
     /// How far the incoming song has faded in: 1 outside a crossfade.
     private var fadeInLevel: Float = 1
+    /// The rate AutoMix started the incoming song at while a blend is running, and the
+    /// pitch algorithm to put back when it ends. nil outside an AutoMix blend.
+    private var autoMixRate: Float?
+    private var autoMixAlgorithm: AVAudioTimePitchAlgorithm?
+    /// The two songs' low shelves during a blend — the same objects their taps hold.
+    private var autoMixFilters: (outgoing: TransitionFilter?, incoming: TransitionFilter)?
 
     /// The song played up or down by whole semitones. It is a
     /// turntable's pitch — the speed goes with it — since AVPlayer can't move one without the
@@ -171,6 +180,9 @@ final class AudioPlayer {
     var pitchSemitones = 0 {
         didSet {
             guard pitchSemitones != oldValue else { return }
+            // A blend's tempo and a turntable's pitch would fight over the player's rate:
+            // changing the pitch ends the blend and leaves the song at the pitch asked for.
+            endCrossfade()
             // Controlling another device: the pitch is its player's, sent there.
             if let remote, !isMirroring { remote(.pitch(pitchSemitones)) } else { applyPitch() }
         }
@@ -1435,7 +1447,7 @@ final class AudioPlayer {
                 self.prefetchNextTrack()
             }
             self.queueSuccessor()
-            self.crossfadeIfDue()
+            self.transitionIfDue()
             self.scrobbleIfDue()
         }
 
@@ -1493,18 +1505,144 @@ final class AudioPlayer {
         AppLogger.shared.log("⏭ Gapless: \(song.title) lined up")
     }
 
-    /// Whether the end of the current song overlaps `next`: always, with Crossfade on, as in
-    /// the system's music app. Sparing songs of the same album made it seem broken to anyone
-    /// listening to an album through (issue 31); with Crossfade off, songs run gapless.
+    /// How long songs overlap in the mode now set: nil when they don't. AutoMix falls back
+    /// to the system-Music-style six seconds when a pair can't be beat-matched; Crossfade
+    /// uses its slider.
+    private var transitionSeconds: TimeInterval? {
+        switch AppSettings.shared.songTransition {
+        case .off: return nil
+        case .crossfade: return AppSettings.shared.crossfadeSeconds > 0 ? AppSettings.shared.crossfadeSeconds : nil
+        case .autoMix: return SongTransition.autoMixFallback
+        }
+    }
+
+    /// Whether the end of the current song overlaps `next`: always in AutoMix — a mix where
+    /// the BPMs allow one, a crossfade where they don't — and with Crossfade on. Sparing
+    /// songs of the same album made it seem broken to anyone listening to an album through
+    /// (issue 31); with either mode off, songs run gapless.
     private func crossfades(into next: Song) -> Bool {
-        AppSettings.shared.crossfadeSeconds > 0 && remote == nil && currentSong != nil
+        transitionSeconds != nil && remote == nil && currentSong != nil
+    }
+
+    /// Runs the transition the settings ask for: a beat-matched blend where the songs allow
+    /// it, a crossfade otherwise.
+    private func transitionIfDue() {
+        autoMixIfDue()
+        crossfadeIfDue()
+    }
+
+    /// Starts the blend this song and the next were planned for, once it is close enough to
+    /// arm the incoming player. A song without a BPM, or too far in tempo from the one before
+    /// it, never gets here and falls through to `crossfadeIfDue`.
+    private func autoMixIfDue() {
+        guard AppSettings.shared.songTransition == .autoMix, fadingPlayer == nil,
+              isPlaying, !isSeeking, streamOffset == 0, remote == nil,
+              let outgoing = player, let current = currentSong,
+              duration > 0, duration.isFinite,
+              let next = gaplessSuccessor,
+              let plan = AutoMixPlanner.plan(
+                  outgoing: current, incoming: next,
+                  duration: duration, currentTime: currentTime,
+                  isPitchAdjusted: pitchSemitones != 0,
+                  repeatMode: repeatMode,
+                  sleepTimerEndOfSong: sleepTimerEndOfSong),
+              plan.startTime - currentTime <= Self.autoMixLead
+        else { return }
+
+        beginAutoMix(plan, outgoing: outgoing, next: next)
+    }
+
+    /// Hands the song over to a new player on the next song, and starts that one on the bar.
+    ///
+    /// The outgoing song is moved to a player of its own and left to play while the incoming
+    /// one waits, silent, launched by the host clock at the planned bar line. Both then fade
+    /// across the blend, and the EQ's low shelf swaps their bass at the middle.
+    private func beginAutoMix(_ plan: AutoMixPlan, outgoing: AVPlayer, next: Song) {
+        let delay = max(0, plan.startTime - currentTime)
+        AppLogger.shared.log("🎚️ AutoMix into \(next.title) | \(plan.rate)× | in \(String(format: "%.1f", delay))s over \(String(format: "%.1f", plan.blendLength))s")
+        dropQueuedNext()
+        if let observer = timeObserver {
+            outgoing.removeTimeObserver(observer)
+            timeObserver = nil
+        }
+        // Its end must not advance the queue a second time.
+        NotificationCenter.default.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
+        let outgoingItem = outgoing.currentItem
+        let outgoingLevel = outgoing.volume
+        player = nil
+        handlePlayerDidFinish()
+
+        // The queue can move between the plan and the hand-over — a song added, a radio
+        // fetch landing. Nothing is mixed then: the plain start that just happened stands.
+        guard currentSong?.id == plan.incomingId, let incoming = player,
+              let incomingItem = incoming.currentItem else {
+            AppLogger.shared.log("🎚️ AutoMix aborted: the queue moved")
+            outgoing.pause()
+            outgoing.replaceCurrentItem(with: nil)
+            return
+        }
+
+        // startPlayback has asked the song to play: it waits, silent, for its bar instead.
+        incoming.pause()
+        // The next song is deliberately silent until its bar: the usual "a play was asked
+        // for but never started" watchdog would take that pause for a dead player and
+        // rebuild it. It is re-armed once the blend really begins.
+        playbackWatchdog?.cancel()
+        // Required for a start set by the host clock.
+        incoming.automaticallyWaitsToMinimizeStalling = false
+        let previousAlgorithm = incomingItem.audioTimePitchAlgorithm
+        incomingItem.audioTimePitchAlgorithm = .spectral
+        incoming.defaultRate = plan.rate
+
+        autoMixRate = plan.rate
+        autoMixAlgorithm = previousAlgorithm
+        let outgoingFilter = outgoingItem.map { EqualizerManager.shared.transitionFilter(for: $0) }
+        let incomingFilter = EqualizerManager.shared.transitionFilter(for: incomingItem)
+        // The incoming song enters with its bass out of the way; the shelf opens at the
+        // swap in the middle.
+        incomingFilter.setCut(1)
+        autoMixFilters = (outgoingFilter, incomingFilter)
+
+        fadeInLevel = 0
+        applyOutputVolume()
+        fadingPlayer = outgoing
+
+        let clock = CMClockGetHostTimeClock()
+        let startHost = CMTimeAdd(CMClockGetTime(clock), CMTime(seconds: delay, preferredTimescale: 44_100))
+        incoming.setRate(plan.rate, time: .zero, atHostTime: startHost)
+
+        crossfadeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled else { return }
+            // Now that the incoming is playing, watch it start as any other song is watched.
+            self.confirmPlaybackStarted()
+            let steps = max(1, Int(plan.blendLength * 20))
+            for step in 1...steps {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+                // Equal power: the sum stays as loud as either song alone.
+                let t = Double(step) / Double(steps)
+                outgoing.volume = outgoingLevel * Float(cos(t * .pi / 2))
+                self.fadeInLevel = Float(sin(t * .pi / 2))
+                self.applyOutputVolume()
+                // Bass swap: the outgoing's lows leave as the incoming's arrive.
+                let swap = Float(min(1, max(0, (t - 0.4) / 0.2)))
+                outgoingFilter?.setCut(swap)
+                incomingFilter.setCut(1 - swap)
+                // Once it is the song being heard, the incoming comes back to its own
+                // tempo: matched while the two play together, exact when the blend ends.
+                let ownTempo = Float(min(1, max(0, (t - 0.35) / 0.65)))
+                let tempo = plan.rate + (1 - plan.rate) * ownTempo
+                if abs(incoming.rate - tempo) > 0.001 { incoming.rate = tempo }
+            }
+            self.endCrossfade()
+        }
     }
 
     /// In the last seconds of a song with a crossfade due, the song moves to a player of its
     /// own to fade out there while the next one starts, fading in, on a new main player.
     private func crossfadeIfDue() {
-        let seconds = AppSettings.shared.crossfadeSeconds
-        guard seconds > 0, fadingPlayer == nil, isPlaying, !isSeeking, streamOffset == 0,
+        guard let seconds = transitionSeconds, fadingPlayer == nil, isPlaying, !isSeeking, streamOffset == 0,
               duration > seconds * 2, duration - currentTime <= seconds,
               let next = gaplessSuccessor, crossfades(into: next), let outgoing = player else { return }
         AppLogger.shared.log("🔀 Crossfade into \(next.title)")
@@ -1538,10 +1676,18 @@ final class AudioPlayer {
         }
     }
 
-    /// Stops the song fading out and brings the one playing to its full level.
-    private func endCrossfade() {
+    /// Stops the song fading out, puts the incoming song back at its own tempo, and brings it
+    /// to its full level. `stopping` is a pause: the rate is restored without starting a
+    /// song the pause is about to stop anyway.
+    private func endCrossfade(stopping: Bool = false) {
         crossfadeTask?.cancel()
         crossfadeTask = nil
+        endAutoMixTempo(stopping: stopping)
+        if let filters = autoMixFilters {
+            filters.outgoing?.setCut(0)
+            filters.incoming.setCut(0)
+            autoMixFilters = nil
+        }
         fadingPlayer?.pause()
         fadingPlayer?.replaceCurrentItem(with: nil)
         fadingPlayer = nil
@@ -1549,6 +1695,20 @@ final class AudioPlayer {
             fadeInLevel = 1
             applyOutputVolume()
         }
+    }
+
+    /// Puts the blended song back at the rate and pitch algorithm its own playback asks for.
+    private func endAutoMixTempo(stopping: Bool) {
+        guard autoMixRate != nil else { return }
+        autoMixRate = nil
+        if let player {
+            player.defaultRate = pitchRate
+            if let algorithm = autoMixAlgorithm {
+                player.currentItem?.audioTimePitchAlgorithm = algorithm
+            }
+            player.rate = isPlaying && !stopping ? pitchRate : 0
+        }
+        autoMixAlgorithm = nil
     }
 
     private func dropQueuedNext() {
@@ -2089,7 +2249,7 @@ final class AudioPlayer {
         playbackWatchdog?.cancel()
         interruptionRecovery?.cancel()
         interruptedWhilePlayingAt = nil
-        endCrossfade()
+        endCrossfade(stopping: true)
         player?.pause(); isPlaying = false; publishPlaybackState(); updateLiveActivity()
         // A pause is where a listener switches devices (#33): the other Aura picks the
         // queue up at this position on opening, without waiting for this one to close.

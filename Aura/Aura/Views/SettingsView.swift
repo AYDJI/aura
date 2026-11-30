@@ -447,13 +447,23 @@ struct SettingsView: View {
 
             Toggle("ReplayGain", isOn: $appSettings.replayGain)
 
-            // No Gapless switch: with Crossfade off the player lines the next song up
+            // No Gapless switch: with both modes off the player lines the next song up
             // behind the current one.
-            Toggle("Crossfade", isOn: Binding(
-                get: { appSettings.crossfadeSeconds > 0 },
-                set: { appSettings.crossfadeSeconds = $0 ? 6 : 0 }
-            ))
-            if appSettings.crossfadeSeconds > 0 {
+            Picker("Song Transitions", selection: Binding(
+                get: { appSettings.songTransition },
+                set: { mode in
+                    appSettings.songTransition = mode
+                    // The slider needs a length; 6 s is what the old switch offered.
+                    if mode == .crossfade, appSettings.crossfadeSeconds == 0 {
+                        appSettings.crossfadeSeconds = 6
+                    }
+                }
+            )) {
+                Text("Off").tag(SongTransition.off)
+                Text("Crossfade").tag(SongTransition.crossfade)
+                Text("AutoMix").tag(SongTransition.autoMix)
+            }
+            if appSettings.songTransition == .crossfade {
                 // One-second steps from 1 to 12, as the system's own music app.
                 HStack(spacing: 12) {
                     Slider(value: $appSettings.crossfadeSeconds, in: 1...12, step: 1)
@@ -478,6 +488,9 @@ struct SettingsView: View {
                 }
                 if appSettings.replayGain {
                     Text("ReplayGain turns loud tracks down to a common level, using the tags on your server. Quiet tracks are not boosted.")
+                }
+                if appSettings.songTransition == .autoMix {
+                    Text("AutoMix blends each song into the next at a matched tempo and on the bar, using the BPM your files carry. Songs without one, or too far apart in tempo, get a crossfade instead.")
                 }
             }
         }

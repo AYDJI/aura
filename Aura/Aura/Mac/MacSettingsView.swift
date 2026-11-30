@@ -181,7 +181,7 @@ struct MacSettingsView: View {
 
     /// Any setting changed, so one `onChange` saves them all.
     private var fingerprint: String {
-        [settings.streamingQuality.rawValue, String(settings.replayGain), String(settings.crossfadeSeconds), String(settings.scrobbleEnabled),
+        [settings.streamingQuality.rawValue, String(settings.replayGain), String(settings.crossfadeSeconds), settings.songTransition.rawValue, String(settings.scrobbleEnabled),
          String(settings.scrobbleThreshold), String(settings.betaKaraokeLyrics), String(settings.lyricsOffset),
          settings.appAccentColor.rawValue, settings.appearanceMode.rawValue, String(settings.betaFeaturesEnabled),
          settings.externalServiceURL, String(settings.externalServicePort), settings.slskdUsername,
@@ -291,12 +291,29 @@ private struct MacPlaybackSettings: View {
             SettingsRow(title: "ReplayGain", detail: "Every song at the same loudness") {
                 Toggle("", isOn: $settings.replayGain).toggleStyle(.switch).labelsHidden()
             }
-            SettingsRow(title: "Crossfade", last: true) {
-                Picker("", selection: $settings.crossfadeSeconds) {
-                    Text("Off").tag(0.0)
-                    ForEach([3.0, 6.0, 9.0, 12.0], id: \.self) { Text("\(Int($0)) s").tag($0) }
+            SettingsRow(title: "Song Transitions", last: settings.songTransition != .crossfade) {
+                Picker("", selection: Binding(
+                    get: { settings.songTransition },
+                    set: { mode in
+                        settings.songTransition = mode
+                        if mode == .crossfade, settings.crossfadeSeconds == 0 {
+                            settings.crossfadeSeconds = 6
+                        }
+                    }
+                )) {
+                    Text("Off").tag(SongTransition.off)
+                    Text("Crossfade").tag(SongTransition.crossfade)
+                    Text("AutoMix").tag(SongTransition.autoMix)
                 }
                 .labelsHidden().fixedSize()
+            }
+            if settings.songTransition == .crossfade {
+                SettingsRow(title: "Crossfade Length", last: true) {
+                    Picker("", selection: $settings.crossfadeSeconds) {
+                        ForEach([3.0, 6.0, 9.0, 12.0], id: \.self) { Text("\(Int($0)) s").tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
             }
         }
         SettingsCard(title: "Scrobble") {

@@ -176,7 +176,10 @@ final class AppSettings {
     var scrobbleEnabled: Bool = true
     var scrobbleThreshold: Double = 0.5
     var replayGain: Bool = false
-    /// Seconds the end of a song overlaps the start of the next; 0 plays them gapless.
+    /// How a song moves into the next: gapless, a plain fade, or AutoMix's beat-matched
+    /// blend. `crossfadeSeconds` is the fade's length and is only read in Crossfade mode.
+    var songTransition: SongTransition = .off
+    /// Seconds the end of a song overlaps the start of the next in Crossfade mode.
     var crossfadeSeconds: Double = 0
     var downloadQuality: DownloadQuality = .high
     var offlineMode: Bool = false
@@ -341,6 +344,8 @@ final class AppSettings {
             radarInLibraryOffered = decoded.radarInLibraryOffered ?? false
             translateLyrics = decoded.translateLyrics ?? false
             crossfadeSeconds = decoded.crossfadeSeconds ?? 0
+            // Before there was a mode, a nonzero length was the Crossfade switch.
+            songTransition = decoded.songTransition ?? (crossfadeSeconds > 0 ? .crossfade : .off)
             customAccentRGB = decoded.customAccentRGB.flatMap { $0.count == 3 ? $0 : nil }
                 ?? AppAccentColor.defaultCustomRGB
         }
@@ -394,6 +399,7 @@ final class AppSettings {
             translateLyrics: translateLyrics,
             customAccentRGB: customAccentRGB,
             crossfadeSeconds: crossfadeSeconds,
+            songTransition: songTransition,
             listenbrainzUsername: listenbrainzUsername,
             transcodeFormat: transcodeFormat
         )
@@ -488,6 +494,7 @@ struct SettingsData: Codable {
     var translateLyrics: Bool?
     var customAccentRGB: [Double]?
     var crossfadeSeconds: Double?
+    var songTransition: SongTransition?
     var listenbrainzUsername: String?
     var transcodeFormat: TranscodeFormat?
 }
@@ -1279,6 +1286,17 @@ enum ListDensity: String, Codable, CaseIterable {
         case .comfortable: return 8
         }
     }
+}
+
+/// How the player moves from one song to the next. Off lines the next song up behind the
+/// current one, gapless; Crossfade overlaps them for `crossfadeSeconds`; AutoMix blends
+/// them at a matched tempo and on the bar when the files carry a BPM, and falls back to a
+/// crossfade when they don't.
+enum SongTransition: String, Codable, CaseIterable {
+    case off, crossfade, autoMix
+
+    /// The overlap AutoMix uses when the two songs can't be beat-matched.
+    static let autoMixFallback: TimeInterval = 6
 }
 
 enum ArtistSortOrder: String, CaseIterable {

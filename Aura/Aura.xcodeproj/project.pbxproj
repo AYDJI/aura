@@ -39,6 +39,10 @@
 		223777C02AEF4304FF9CB3D0 /* SongLinkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E179BB18A52978EC7635 /* SongLinkService.swift */; };
 		242EE624155E990B016BF8D8 /* MixGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100000200000000000000A1 /* MixGenerator.swift */; };
 		258A937D24BFD2D0FE26B062 /* PreviewAligner.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000002000000000000B001 /* PreviewAligner.swift */; };
+		A0C0FFEE0000000000000002 /* AutoMixPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C0FFEE0000000000000001 /* AutoMixPlanner.swift */; };
+		A0C0FFEE0000000000000003 /* AutoMixPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C0FFEE0000000000000001 /* AutoMixPlanner.swift */; };
+		A0C0FFEE0000000000000004 /* AutoMixPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C0FFEE0000000000000001 /* AutoMixPlanner.swift */; };
+		A0C0FFEE0000000000000006 /* AutoMixPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C0FFEE0000000000000005 /* AutoMixPlannerTests.swift */; };
 		260922167542C20F9CDAD108 /* AppLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000020000000000000080 /* AppLogger.swift */; };
 		2654DD345C3C590F7D60DA5B /* MacPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06A6EB2A74E2D5BE93ED1A52 /* MacPreferences.swift */; };
 		26999C7A70D601AE4EDC3C8A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EED0DC9C14F63A6709BC6780 /* Foundation.framework */; };
@@ -635,6 +639,8 @@
 		E1000002000000000000A0D6 /* MacFetchNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFetchNotices.swift; sourceTree = "<group>"; };
 		E1000002000000000000A0F1 /* NowPlayingWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingWidget.swift; sourceTree = "<group>"; };
 		E1000002000000000000B001 /* PreviewAligner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewAligner.swift; sourceTree = "<group>"; };
+		A0C0FFEE0000000000000001 /* AutoMixPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoMixPlanner.swift; sourceTree = "<group>"; };
+		A0C0FFEE0000000000000005 /* AutoMixPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoMixPlannerTests.swift; sourceTree = "<group>"; };
 		E1000002000000000000B002 /* LyricsTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricsTranslator.swift; sourceTree = "<group>"; };
 		E1000002000000000000B003 /* CoverFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverFinder.swift; sourceTree = "<group>"; };
 		E1000002000000000000F0A3 /* MacOffline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacOffline.swift; sourceTree = "<group>"; };
@@ -780,6 +786,7 @@
 				E1000002000000000000A007 /* LyricsVersionTests.swift */,
 				E1000002000000000000A00E /* SoulseekPickTests.swift */,
 				3B975B6CB466212D4BCB6BB8 /* LocalSearchTests.swift */,
+				A0C0FFEE0000000000000005 /* AutoMixPlannerTests.swift */,
 			);
 			name = AuraTests;
 			path = AuraTests;
@@ -951,6 +958,7 @@
 				E1000002000000000000A012 /* PlaylistCovers.swift */,
 				E1000002000000000000A009 /* ReleaseFetcher.swift */,
 				E1000002000000000000B001 /* PreviewAligner.swift */,
+				A0C0FFEE0000000000000001 /* AutoMixPlanner.swift */,
 				E1000002000000000000B002 /* LyricsTranslator.swift */,
 				E1000002000000000000B003 /* CoverFinder.swift */,
 				E1000002000000000000A008 /* SoulseekPick.swift */,
@@ -1502,6 +1510,7 @@
 				7EB97020E572256C6B9BC1E4 /* RadarCatalog.swift in Sources */,
 				B559A4D09D732F1DC0B8BAFD /* SoulSyncWatchlist.swift in Sources */,
 				258A937D24BFD2D0FE26B062 /* PreviewAligner.swift in Sources */,
+				A0C0FFEE0000000000000003 /* AutoMixPlanner.swift in Sources */,
 				71286CC0AB14C2CE1591EE11 /* SoulseekPick.swift in Sources */,
 				70E21359B5544BC573F3BD4B /* AlbumCompletion.swift in Sources */,
 				8F74A443927375EE295C2FCC /* ReleaseFetcher.swift in Sources */,
@@ -1625,6 +1634,7 @@
 				F61BC3BBC71CDE612D34FED8 /* RadarCatalog.swift in Sources */,
 				8C822FA98F2F275D8C714B74 /* SoulSyncWatchlist.swift in Sources */,
 				FAD4BC08256BB71A4DAA1318 /* PreviewAligner.swift in Sources */,
+				A0C0FFEE0000000000000004 /* AutoMixPlanner.swift in Sources */,
 				764B846F20D899E4D4B8FBBD /* SoulseekPick.swift in Sources */,
 				4F177C218B1FCA3044DC52F6 /* AlbumCompletion.swift in Sources */,
 				991A110B0E7FA52152F62F1C /* ReleaseFetcher.swift in Sources */,
@@ -1662,6 +1672,7 @@
 				E1000001000000000000A004 /* RadarRulesTests.swift in Sources */,
 				E1000001000000000000A007 /* LyricsVersionTests.swift in Sources */,
 				77A9CB5F0B5F8E39FF5CBDAB /* LocalSearchTests.swift in Sources */,
+				A0C0FFEE0000000000000006 /* AutoMixPlannerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1674,6 +1685,7 @@
 				E1000001000000000000A00A /* ReleaseFetchAttributes.swift in Sources */,
 				E1000001000000000000A009 /* ReleaseFetcher.swift in Sources */,
 				E1000001000000000000B001 /* PreviewAligner.swift in Sources */,
+				A0C0FFEE0000000000000002 /* AutoMixPlanner.swift in Sources */,
 				E1000001000000000000B002 /* LyricsTranslator.swift in Sources */,
 				E1000001000000000000B003 /* CoverFinder.swift in Sources */,
 				E1000001000000000000A008 /* SoulseekPick.swift in Sources */,

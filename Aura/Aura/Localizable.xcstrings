@@ -170813,6 +170813,10 @@
         }
       }
     },
+    "AutoMix": {},
+    "Crossfade Length": {},
+    "Song Transitions": {},
+    "AutoMix blends each song into the next at a matched tempo and on the bar, using the BPM your files carry. Songs without one, or too far apart in tempo, get a crossfade instead.": {},
     "%lld s": {
       "localizations": {
         "fr": {
